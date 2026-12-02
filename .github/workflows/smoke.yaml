@@ -28,7 +28,7 @@ jobs:
       - name: Create k8s Kind Cluster
         uses: helm/kind-action@v1
         with:
-          node_image: kindest/node:v1.24.17
+          node_image: kindest/node:v1.37.0
           cluster_name: kind
 
       - name: Load the operator image into Kind
