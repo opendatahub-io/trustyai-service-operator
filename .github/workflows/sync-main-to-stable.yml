@@ -21,7 +21,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Sync main into stable
-        uses: ruivieira/basic-ops-tasks@cdb560bd992944ab5ab656d6e8dbc0aa85bbb211 # v1.0.0
+        uses: ruivieira/basic-ops-tasks@d70fa5001c07f794ea2ddb8fe13b9a69cf0db05d # v1.1.0
         with:
           mode: branch
           source-branch: main
@@ -30,4 +30,10 @@ jobs:
           # This sync/ branch is automation-owned; reuse it after its PR merges.
           allow-head-update: true
           fail-on-conflict: true
+          # stable's .tekton/ PipelineRuns are generated from
+          # opendatahub-io/odh-konflux-central for the stable branch, and upstream no
+          # longer carries any, so a plain merge deletes them. Keep stable's copies and
+          # reserve fail-on-conflict for genuine conflicts. A run reports the files it
+          # withheld in its summary and in the excluded-files output.
+          exclude-paths: .tekton/
           labels: bot/sync-stable,tide/merge-method-merge
