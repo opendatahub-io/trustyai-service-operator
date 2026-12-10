@@ -105,6 +105,23 @@ type OTELSpec struct {
 	MetricExportInterval string `json:"metricExportInterval,omitempty"`
 }
 
+// EvalHubInitSpec configures eval-runtime-init containers launched by EvalHub.
+type EvalHubInitSpec struct {
+	// TestDataTimeout configures the timeout for eval-runtime-init test-data downloads.
+	// Omit to use the EvalHub default (10m).
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^((\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+)$`
+	// +optional
+	TestDataTimeout string `json:"testDataTimeout,omitempty"`
+	// TestDataSizeLimit configures the sizeLimit of the test-data emptyDir volume
+	// created for EvalHub benchmark pods (Kubernetes quantity, e.g. "20Gi").
+	// Omit to use the EvalHub default (5Gi).
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+|[KMGTPE]i|[numkMGTPE])?$`
+	// +optional
+	TestDataSizeLimit string `json:"testDataSizeLimit,omitempty"`
+}
+
 // EvalHubMCPSpec defines the optional MCP server deployment configuration.
 type EvalHubMCPSpec struct {
 	// Enabled controls whether the MCP server is deployed. Defaults to false.
@@ -239,6 +256,10 @@ type EvalHubSpec struct {
 	// When omitted, the service uses its defaults (OTEL disabled).
 	// +optional
 	Otel *OTELSpec `json:"otel,omitempty"`
+
+	// Init configures eval-runtime-init containers launched by EvalHub, not EvalHub startup.
+	// +optional
+	Init *EvalHubInitSpec `json:"init,omitempty"`
 
 	// MCP optionally enables an MCP server deployment connected to this EvalHub instance.
 	// +optional
