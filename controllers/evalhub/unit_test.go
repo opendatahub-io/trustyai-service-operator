@@ -2,6 +2,7 @@ package evalhub
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -296,6 +297,120 @@ func TestGenerateConfigData(t *testing.T) {
 		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &config)
 		require.NoError(t, err)
 
+	})
+
+	t.Run("should render init timeout only when configured", func(t *testing.T) {
+		instance := evalHub.DeepCopy()
+		configData, err := reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		var defaultConfig EvalHubConfig
+		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &defaultConfig)
+		require.NoError(t, err)
+		assert.Nil(t, defaultConfig.Service.Init)
+
+		instance.Spec.Init = &evalhubv1.EvalHubInitSpec{}
+		configData, err = reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		var emptyInitConfig EvalHubConfig
+		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &emptyInitConfig)
+		require.NoError(t, err)
+		assert.Nil(t, emptyInitConfig.Service.Init)
+
+		instance.Spec.Init = &evalhubv1.EvalHubInitSpec{
+			TestDataTimeout: "30m",
+		}
+
+		configData, err = reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		var configured EvalHubConfig
+		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &configured)
+		require.NoError(t, err)
+		require.NotNil(t, configured.Service.Init)
+		assert.Equal(t, "30m", configured.Service.Init.TestDataTimeout)
+		assert.Contains(t, configData["config.yaml"], "test_data_timeout: 30m")
+
+		instance.Spec.Init = &evalhubv1.EvalHubInitSpec{
+			TestDataTimeout: "0s",
+		}
+
+		configData, err = reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		var zeroConfig EvalHubConfig
+		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &zeroConfig)
+		require.NoError(t, err)
+		assert.Nil(t, zeroConfig.Service.Init)
+		assert.NotContains(t, configData["config.yaml"], "test_data_timeout")
+
+		instance.Spec.Init = &evalhubv1.EvalHubInitSpec{
+			TestDataSizeLimit: "20Gi",
+		}
+
+		configData, err = reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		var sizeLimitConfig EvalHubConfig
+		err = yaml.Unmarshal([]byte(configData["config.yaml"]), &sizeLimitConfig)
+		require.NoError(t, err)
+		require.NotNil(t, sizeLimitConfig.Service.Init)
+		assert.Equal(t, "20Gi", sizeLimitConfig.Service.Init.TestDataSizeLimit)
+		assert.Empty(t, sizeLimitConfig.Service.Init.TestDataTimeout)
+		assert.Contains(t, configData["config.yaml"], "test_data_size_limit: 20Gi")
+		assert.NotContains(t, configData["config.yaml"], "test_data_timeout")
+	})
+
+	t.Run("should reject invalid init timeout", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			value string
+		}{
+			{name: "unparseable", value: "not-a-duration"},
+			{name: "negative", value: "-5s"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				instance := evalHub.DeepCopy()
+				instance.Spec.Init = &evalhubv1.EvalHubInitSpec{TestDataTimeout: tc.value}
+
+				_, err := reconciler.generateConfigData(context.Background(), instance)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "init.testDataTimeout")
+			})
+		}
+	})
+
+	t.Run("should reject invalid init size limit", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			value string
+		}{
+			{name: "unparseable", value: "not-a-quantity"},
+			{name: "negative", value: "-5Gi"},
+			{name: "zero", value: "0"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				instance := evalHub.DeepCopy()
+				instance.Spec.Init = &evalhubv1.EvalHubInitSpec{TestDataSizeLimit: tc.value}
+
+				_, err := reconciler.generateConfigData(context.Background(), instance)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "init.testDataSizeLimit")
+			})
+		}
+	})
+
+	t.Run("should change config hash when init timeout changes", func(t *testing.T) {
+		defaultData, err := reconciler.generateConfigData(context.Background(), evalHub.DeepCopy())
+		require.NoError(t, err)
+
+		instance := evalHub.DeepCopy()
+		instance.Spec.Init = &evalhubv1.EvalHubInitSpec{TestDataTimeout: "30m"}
+		configuredData, err := reconciler.generateConfigData(context.Background(), instance)
+		require.NoError(t, err)
+
+		assert.NotEqual(t, evalHubConfigDataHash(defaultData), evalHubConfigDataHash(configuredData))
 	})
 }
 
@@ -1619,6 +1734,35 @@ func TestEvalHubReconciler_reconcileDeployment_WithDB(t *testing.T) {
 		Namespace:     testNamespace,
 		EventRecorder: record.NewFakeRecorder(10),
 	}
+
+	t.Run("post-processor image is injected only when configured", func(t *testing.T) {
+		assertImage := func(expected string) {
+			t.Helper()
+			spec, err := reconciler.buildDeploymentSpec(ctx, evalHub, nil, nil, nil, nil)
+			require.NoError(t, err)
+			server := spec.Template.Spec.Containers[0]
+			require.Equal(t, containerName, server.Name)
+			var images []string
+			for _, env := range server.Env {
+				if env.Name == postProcessorImageEnv {
+					images = append(images, env.Value)
+				}
+			}
+			if expected == "" {
+				assert.Empty(t, images)
+			} else {
+				assert.Equal(t, []string{expected}, images)
+			}
+		}
+		assertImage("")
+		const image = "registry.example.com/evalhub/post-processor:test"
+		cm := configMap.DeepCopy()
+		key := types.NamespacedName{Namespace: cm.Namespace, Name: cm.Name}
+		require.NoError(t, fakeClient.Get(ctx, key, cm))
+		cm.Data[configMapPostProcessorImageKey] = " " + image + " "
+		require.NoError(t, fakeClient.Update(ctx, cm))
+		assertImage(image)
+	})
 
 	t.Run("should add DB secret volume and mount when database configured", func(t *testing.T) {
 		err := reconciler.reconcileDeployment(ctx, evalHub, nil, nil, nil, nil)
@@ -3492,6 +3636,95 @@ func TestGenerateAuthConfigData_MethodsPresent(t *testing.T) {
 		assert.ElementsMatch(t, []string{"create", "get"}, verbs)
 	}
 	assert.Equal(t, 1, cloneEndpoints, "collection clone endpoint must be declared exactly once")
+
+	const (
+		generationCreatePath   = "/api/v1/evaluations/collections/generation"
+		generationResourcePath = "/api/v1/evaluations/collections/generation/*"
+		collectionsPath        = "/api/v1/evaluations/collections/*"
+	)
+	endpointIndexes := make(map[string]int, len(parsed.Authorization.Endpoints))
+	for i, endpoint := range parsed.Authorization.Endpoints {
+		endpointIndexes[endpoint.Path] = i
+	}
+
+	for _, check := range []struct {
+		path     string
+		method   string
+		resource string
+		verb     string
+	}{
+		{"/api/v1/evaluations/providers", "get", "providers", "list"},
+		{"/api/v1/evaluations/providers/*", "get", "providers", "{{.FromMethod}}"},
+		{"/api/v1/evaluations/collections", "get", "collections", "list"},
+		{"/api/v1/evaluations/collections/*", "get", "collections", "{{.FromMethod}}"},
+		{"/api/v1/evaluations/jobs/*/events", "post", "status-events", "create"},
+		{"/api/v1/evaluations/post-processing", "post", "evaluations", "create"},
+		{"/api/v1/evaluations/post-processing/*", "get", "evaluations", "{{.FromMethod}}"},
+		{"/api/v1/evaluations/post-processing/*", "delete", "evaluations", "{{.FromMethod}}"},
+	} {
+		i, ok := endpointIndexes[check.path]
+		require.True(t, ok, "missing job endpoint %s", check.path)
+		matches := 0
+		for _, mapping := range parsed.Authorization.Endpoints[i].Mappings {
+			if !slices.Contains(mapping.Methods, check.method) {
+				continue
+			}
+			matches++
+			require.Len(t, mapping.Resources, 1, "endpoint %s", check.path)
+			resource := mapping.Resources[0]
+			assert.Equal(t, "X-Tenant", resource.Rewrites.ByHTTPHeader.Name)
+			assert.Equal(t, "{{.FromHeader}}", resource.ResourceAttributes.Namespace)
+			assert.Equal(t, "trustyai.opendatahub.io", resource.ResourceAttributes.APIGroup)
+			assert.Equal(t, check.resource, resource.ResourceAttributes.Resource)
+			assert.Equal(t, check.verb, resource.ResourceAttributes.Verb)
+		}
+		assert.Equal(t, 1, matches, "%s %s must have exactly one authorization mapping", check.method, check.path)
+	}
+
+	createIndex, ok := endpointIndexes[generationCreatePath]
+	require.True(t, ok, "generation POST endpoint must be declared")
+	resourceIndex, ok := endpointIndexes[generationResourcePath]
+	require.True(t, ok, "generation resource endpoint must be declared")
+	collectionsIndex, ok := endpointIndexes[collectionsPath]
+	require.True(t, ok, "generic collections endpoint must be declared")
+	assert.Less(t, createIndex, collectionsIndex, "specific generation POST mapping must precede the generic collection mapping")
+	assert.Less(t, resourceIndex, collectionsIndex, "specific generation resource mapping must precede the generic collection mapping")
+	assert.NotContains(t, endpointIndexes, "/api/v1/evaluations/collections/generation/models", "generation model discovery is not part of the API contract")
+
+	for _, test := range []struct {
+		path    string
+		methods []string
+		verb    string
+	}{
+		{path: generationCreatePath, methods: []string{"post"}, verb: "create"},
+		{path: generationResourcePath, methods: []string{"get", "delete"}, verb: "{{.FromMethod}}"},
+	} {
+		endpoint := parsed.Authorization.Endpoints[endpointIndexes[test.path]]
+		require.Len(t, endpoint.Mappings, 1, "endpoint %s should have one mapping", test.path)
+		mapping := endpoint.Mappings[0]
+		assert.Equal(t, test.methods, mapping.Methods, "endpoint %s methods", test.path)
+		require.Len(t, mapping.Resources, 1, "endpoint %s should perform one tenant-scoped SAR", test.path)
+		resource := mapping.Resources[0]
+		assert.Equal(t, "X-Tenant", resource.Rewrites.ByHTTPHeader.Name)
+		assert.Equal(t, "{{.FromHeader}}", resource.ResourceAttributes.Namespace)
+		assert.Equal(t, "trustyai.opendatahub.io", resource.ResourceAttributes.APIGroup)
+		assert.Equal(t, "evaluations", resource.ResourceAttributes.Resource)
+		assert.Equal(t, test.verb, resource.ResourceAttributes.Verb)
+	}
+}
+
+func TestTenantUserRulesAllowCollectionGenerationLifecycle(t *testing.T) {
+	rules := tenantUserRules(&evalhubv1.EvalHub{})
+	var evaluationVerbs []string
+	for _, rule := range rules {
+		if slices.Contains(rule.APIGroups, "trustyai.opendatahub.io") && slices.Contains(rule.Resources, "evaluations") {
+			evaluationVerbs = rule.Verbs
+		}
+		if slices.Contains(rule.APIGroups, "trustyai.opendatahub.io") && slices.Contains(rule.Resources, "collections") {
+			assert.NotContains(t, rule.Verbs, "create", "generation authorization must not grant collection writes")
+		}
+	}
+	assert.Subset(t, evaluationVerbs, []string{"get", "create", "delete"})
 }
 
 func TestGenerateMCPAuthConfigData_MethodsPresent(t *testing.T) {

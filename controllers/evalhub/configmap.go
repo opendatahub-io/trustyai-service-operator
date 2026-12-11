@@ -16,6 +16,7 @@ import (
 	yamlv3 "gopkg.in/yaml.v3"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -26,13 +27,20 @@ import (
 
 // ServiceConfig represents the service section in config.yaml
 type ServiceConfig struct {
-	Port            int    `json:"port"`
-	Host            string `json:"host,omitempty"`
-	DisableAuth     bool   `json:"disable_auth,omitempty"`
-	TerminationFile string `json:"termination_file"`
-	EvalInitImage   string `json:"eval_init_image,omitempty"`
-	TLSCertFile     string `json:"tls_cert_file"`
-	TLSKeyFile      string `json:"tls_key_file"`
+	Port            int                `json:"port"`
+	Host            string             `json:"host,omitempty"`
+	DisableAuth     bool               `json:"disable_auth,omitempty"`
+	TerminationFile string             `json:"termination_file"`
+	EvalInitImage   string             `json:"eval_init_image,omitempty"`
+	TLSCertFile     string             `json:"tls_cert_file"`
+	TLSKeyFile      string             `json:"tls_key_file"`
+	Init            *ServiceInitConfig `json:"init,omitempty"`
+}
+
+// ServiceInitConfig represents the service.init section in config.yaml.
+type ServiceInitConfig struct {
+	TestDataTimeout   string `json:"test_data_timeout,omitempty"`
+	TestDataSizeLimit string `json:"test_data_size_limit,omitempty"`
 }
 
 // DatabaseConfig represents the database configuration in config.yaml
@@ -105,15 +113,21 @@ type SidecarConfig struct {
 	SidecarContainer *SidecarContainerConfig `json:"sidecar_container,omitempty"`
 }
 
+// GenerationConfig configures the collection-generation worker in config.yaml.
+type GenerationConfig struct {
+	RunnerImage string `json:"runner_image"`
+}
+
 // EvalHubConfig represents the eval-hub configuration structure
 type EvalHubConfig struct {
-	Service     ServiceConfig   `json:"service"`
-	Secrets     *SecretsMapping `json:"secrets,omitempty"`
-	EnvMappings EnvMappings     `json:"env_mappings"`
-	Database    *DatabaseConfig `json:"database"`
-	OTEL        *OTELConfig     `json:"otel,omitempty"`
-	Prometheus  map[string]any  `json:"prometheus,omitempty"`
-	Sidecar     *SidecarConfig  `json:"sidecar,omitempty"`
+	Service     ServiceConfig    `json:"service"`
+	Secrets     *SecretsMapping  `json:"secrets,omitempty"`
+	EnvMappings EnvMappings      `json:"env_mappings"`
+	Database    *DatabaseConfig  `json:"database"`
+	OTEL        *OTELConfig      `json:"otel,omitempty"`
+	Prometheus  map[string]any   `json:"prometheus,omitempty"`
+	Sidecar     *SidecarConfig   `json:"sidecar,omitempty"`
+	Generation  GenerationConfig `json:"generation"`
 }
 
 // evalHubConfigMapName returns a ConfigMap name tied to the instance and the
@@ -131,6 +145,14 @@ func evalHubConfigMapName(instance *evalhubv1.EvalHub) string {
 
 // reconcileConfigMap creates or updates the ConfigMap for EvalHub configuration
 func (r *EvalHubReconciler) reconcileConfigMap(ctx context.Context, instance *evalhubv1.EvalHub) error {
+	configData, err := r.generateConfigData(ctx, instance)
+	if err != nil {
+		return fmt.Errorf("failed to generate config data: %w", err)
+	}
+	return r.reconcileConfigMapWithData(ctx, instance, configData)
+}
+
+func (r *EvalHubReconciler) reconcileConfigMapWithData(ctx context.Context, instance *evalhubv1.EvalHub, configData map[string]string) error {
 	log := log.FromContext(ctx)
 	log.Info("Reconciling ConfigMap", "name", instance.Name)
 
@@ -145,12 +167,6 @@ func (r *EvalHubReconciler) reconcileConfigMap(ctx context.Context, instance *ev
 	getErr := r.Get(ctx, client.ObjectKeyFromObject(configMap), configMap)
 	if getErr != nil && !errors.IsNotFound(getErr) {
 		return getErr
-	}
-
-	// Generate configuration data
-	configData, err := r.generateConfigData(ctx, instance)
-	if err != nil {
-		return fmt.Errorf("failed to generate config data: %w", err)
 	}
 
 	if errors.IsNotFound(getErr) {
@@ -173,6 +189,9 @@ func (r *EvalHubReconciler) reconcileConfigMap(ctx context.Context, instance *ev
 
 // generateConfigData generates the configuration data for the ConfigMap
 func (r *EvalHubReconciler) generateConfigData(ctx context.Context, instance *evalhubv1.EvalHub) (map[string]string, error) {
+	if err := validateGenerationEnv(instance.Spec.Env); err != nil {
+		return nil, err
+	}
 	evalHubImage, err := images.ResolveImage(ctx, r.Client, images.EvalHubImageKey, r.effectiveOperatorConfigMapName(), r.Namespace, "")
 	if err != nil {
 		return nil, fmt.Errorf("resolving EvalHub image: %w", err)
@@ -186,6 +205,7 @@ func (r *EvalHubReconciler) generateConfigData(ctx context.Context, instance *ev
 			TerminationFile: "/tmp/termination-log",
 			EvalInitImage:   evalHubImage,
 		},
+		// #nosec G101 -- environment variable names and the config keys they map to, no credential values
 		EnvMappings: EnvMappings{
 			"PORT":                        "service.port",
 			"API_HOST":                    "service.host",
@@ -220,7 +240,16 @@ func (r *EvalHubReconciler) generateConfigData(ctx context.Context, instance *ev
 				},
 			},
 		},
+		Generation: GenerationConfig{RunnerImage: evalHubImage},
 	}
+
+	for _, effort := range generationEfforts {
+		for _, limit := range generationLimits {
+			config.EnvMappings[generationEnvName(effort, limit.field)] = "generation.effort_budget." + effort + "." + limit.field
+		}
+	}
+	config.EnvMappings[generationRetentionEnv] = "generation.retention"
+	config.EnvMappings[generationJanitorEnv] = "resource_janitor.interval"
 
 	// Database configuration — always present since the controller validates
 	// that spec.database is set before reaching this point.
@@ -248,6 +277,12 @@ func (r *EvalHubReconciler) generateConfigData(ctx context.Context, instance *ev
 		}
 	}
 
+	initCfg, err := buildServiceInitConfig(instance.Spec.Init)
+	if err != nil {
+		return nil, err
+	}
+	config.Service.Init = initCfg
+
 	// Override OTEL configuration when explicitly configured
 	if instance.Spec.IsOTELConfigured() {
 		otelCfg, err := buildOTELConfig(instance.Spec.Otel)
@@ -267,6 +302,39 @@ func (r *EvalHubReconciler) generateConfigData(ctx context.Context, instance *ev
 		"config.yaml": string(configYAML),
 		"auth.yaml":   generateAuthConfigData(),
 	}, nil
+}
+
+func buildServiceInitConfig(spec *evalhubv1.EvalHubInitSpec) (*ServiceInitConfig, error) {
+	if spec == nil {
+		return nil, nil
+	}
+	out := &ServiceInitConfig{}
+	if spec.TestDataTimeout != "" {
+		d, err := time.ParseDuration(spec.TestDataTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("invalid init.testDataTimeout %q: %w", spec.TestDataTimeout, err)
+		}
+		if d < 0 {
+			return nil, fmt.Errorf("invalid init.testDataTimeout %q: duration must be greater than, or equal, to zero", spec.TestDataTimeout)
+		}
+		if d > 0 {
+			out.TestDataTimeout = spec.TestDataTimeout
+		}
+	}
+	if spec.TestDataSizeLimit != "" {
+		q, err := resource.ParseQuantity(spec.TestDataSizeLimit)
+		if err != nil {
+			return nil, fmt.Errorf("invalid init.testDataSizeLimit %q: %w", spec.TestDataSizeLimit, err)
+		}
+		if q.Sign() <= 0 {
+			return nil, fmt.Errorf("invalid init.testDataSizeLimit %q: quantity must be greater than zero", spec.TestDataSizeLimit)
+		}
+		out.TestDataSizeLimit = spec.TestDataSizeLimit
+	}
+	if out.TestDataTimeout == "" && out.TestDataSizeLimit == "" {
+		return nil, nil
+	}
+	return out, nil
 }
 
 func buildOTELConfig(spec *evalhubv1.OTELSpec) (*OTELConfig, error) {
@@ -331,6 +399,23 @@ func validateOTELDuration(fieldName, value string) error {
 		return fmt.Errorf("invalid %s %q: duration must be greater than, or equal, to zero", fieldName, value)
 	}
 	return nil
+}
+
+func evalHubConfigDataHash(configData map[string]string) string {
+	keys := make([]string, 0, len(configData))
+	for key := range configData {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	h := sha256.New()
+	for _, key := range keys {
+		_, _ = h.Write([]byte(key))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(configData[key]))
+		_, _ = h.Write([]byte{0})
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 // generateAuthConfigData returns the authorization configuration for the ConfigMap.
@@ -433,6 +518,54 @@ func generateAuthConfigData() string {
                 apiGroup: trustyai.opendatahub.io
                 resource: collections
                 verb: get
+    - path: /api/v1/evaluations/post-processing
+      mappings:
+        - methods: [post]
+          resources:
+            - rewrites:
+                byHttpHeader:
+                  name: X-Tenant
+              resourceAttributes:
+                namespace: "{{.FromHeader}}"
+                apiGroup: trustyai.opendatahub.io
+                resource: evaluations
+                verb: create
+    - path: /api/v1/evaluations/post-processing/*
+      mappings:
+        - methods: [get, delete]
+          resources:
+            - rewrites:
+                byHttpHeader:
+                  name: X-Tenant
+              resourceAttributes:
+                namespace: "{{.FromHeader}}"
+                apiGroup: trustyai.opendatahub.io
+                resource: evaluations
+                verb: "{{.FromMethod}}"
+    - path: /api/v1/evaluations/collections/generation
+      mappings:
+        - methods: [post]
+          resources:
+            - rewrites:
+                byHttpHeader:
+                  name: X-Tenant
+              resourceAttributes:
+                namespace: "{{.FromHeader}}"
+                apiGroup: trustyai.opendatahub.io
+                resource: evaluations
+                verb: create
+    - path: /api/v1/evaluations/collections/generation/*
+      mappings:
+        - methods: [get, delete]
+          resources:
+            - rewrites:
+                byHttpHeader:
+                  name: X-Tenant
+              resourceAttributes:
+                namespace: "{{.FromHeader}}"
+                apiGroup: trustyai.opendatahub.io
+                resource: evaluations
+                verb: "{{.FromMethod}}"
     - path: /api/v1/evaluations/collections/*
       mappings:
         - methods: [get, delete, put, patch]

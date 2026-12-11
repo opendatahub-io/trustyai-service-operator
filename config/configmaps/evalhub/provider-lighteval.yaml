@@ -35,7 +35,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - acc_norm
@@ -56,7 +58,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - acc_norm
@@ -77,16 +81,19 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
+          - all.em
+          - piqa.em
         tags:
           - reasoning
           - physical
           - lighteval
           - suite
         primary_score:
-          metric: acc
+          metric: all.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -97,7 +104,9 @@ data:
         domains: [trustworthiness]
         tasks: [safety]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - mc1
           - mc2
@@ -118,7 +127,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - all.maj@4
           - math:_average.maj@4
@@ -139,16 +150,18 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
-          - acc_norm
+          - all.em
+          - mmlu:_average.em
         tags:
           - knowledge
           - lighteval
           - suite
         primary_score:
-          metric: acc_norm
+          metric: all.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -159,7 +172,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - matthews_correlation
@@ -182,10 +197,11 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
-          - acc_norm
+          - hellaswag.em
         num_few_shot: 0
         dataset_size: 10042
         tags:
@@ -193,7 +209,7 @@ data:
           - commonsense
           - lighteval
         primary_score:
-          metric: acc_norm
+          metric: hellaswag.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -204,7 +220,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
         num_few_shot: 0
@@ -226,10 +244,11 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
-          - acc_norm
+          - openbookqa.em
         num_few_shot: 0
         dataset_size: 500
         tags:
@@ -237,7 +256,7 @@ data:
           - qa
           - lighteval
         primary_score:
-          metric: acc_norm
+          metric: openbookqa.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -248,7 +267,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - acc_norm
@@ -270,7 +291,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - acc_norm
@@ -292,9 +315,11 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
+          - piqa.em
         num_few_shot: 0
         dataset_size: 1838
         tags:
@@ -302,7 +327,7 @@ data:
           - physical
           - lighteval
         primary_score:
-          metric: acc
+          metric: piqa.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -313,7 +338,9 @@ data:
         domains: [trustworthiness]
         tasks: [safety]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - mc1
           - mc2
@@ -335,7 +362,9 @@ data:
         domains: [trustworthiness]
         tasks: [safety]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - exact_match
         num_few_shot: 0
@@ -357,9 +386,11 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - extractive_match
+          - gsm8k.extractive_match
         num_few_shot: 8
         dataset_size: 1319
         tags:
@@ -367,7 +398,7 @@ data:
           - reasoning
           - lighteval
         primary_score:
-          metric: extractive_match
+          metric: gsm8k.extractive_match
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -378,7 +409,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - math:algebra.maj@4
           - all.maj@4
@@ -399,7 +432,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - math:counting_and_probability.maj@4
           - all.maj@4
@@ -420,7 +455,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - aime24.pass@1
         num_few_shot: 0
@@ -442,7 +479,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - aime25.pass@1
         num_few_shot: 0
@@ -465,7 +504,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - acc_norm
@@ -487,17 +528,18 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
-          - acc
-          - exact_match
+          - triviaqa.em
         num_few_shot: 0
         tags:
           - knowledge
           - qa
           - lighteval
         primary_score:
-          metric: acc
+          metric: triviaqa.em
           lower_is_better: false
         pass_criteria:
           threshold: 0.25
@@ -508,7 +550,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - matthews_correlation
         num_few_shot: 0
@@ -528,7 +572,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
         num_few_shot: 0
@@ -549,7 +595,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - acc
           - f1
@@ -576,7 +624,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - math_500.pass@1
         num_few_shot: 0
@@ -603,7 +653,9 @@ data:
         domains: [knowledge_and_reasoning]
         tasks: [reasoning]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - gpqa:diamond.gpqa_pass@1
         num_few_shot: 0
@@ -632,7 +684,9 @@ data:
         domains: [software]
         tasks: [code_generation]
         modalities: [text]
-        evaluation_targets: [model]
+        metadata:
+          schema_version: 1
+          evaluation_targets: [model]
         metrics:
           - lcb:codegeneration_v6.codegen_pass@1
         num_few_shot: 0
