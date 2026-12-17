@@ -5,3 +5,7 @@
 
 # Global rule — any member of the developers team can approve
 * @trustyai-explainability/developers
+
+# Midstream: the opendatahub-io/trustyai team has read access to this mirror;
+# any member's approval satisfies the code-owner requirement here.
+* @opendatahub-io/trustyai
