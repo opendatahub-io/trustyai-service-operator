@@ -4,9 +4,15 @@
 #
 # For path-based exclusions, use .gitleaks.toml allowlist instead.
 
+# Historical Semgrep remediation examples contain a literal placeholder.
+50bb456302b505a45028908b3d7e22c376c0712d:semgrep.yaml:kubernetes-secret-yaml:515
+cc8fa1b90b6a3f137591868bfabde43a609ceb18:semgrep.yaml:kubernetes-secret-yaml:515
+
 # Reviewed false positives for the TLS mount helper (controllers/gorch/tls.go,
 # removed from the tree; only history carries the finding). The match is a Go
-# variable holding a Kubernetes Secret name, not a secret value.
+# variable holding a Kubernetes Secret name, not a secret value. f7cb3c7e is on
+# main; c7c9f2cb and e56164aa are the same change as carried by the long-lived
+# mergify backport branches (stable, incubation), which the scan also walks.
 c7c9f2cb51a715b47e70e5477f748d49a90cf813:controllers/gorch/tls.go:generic-api-key:13
 e56164aa638525ec8e3b47154ef3796f7bfbcd5e:controllers/gorch/tls.go:generic-api-key:13
 f7cb3c7ec00372121ab8c4d46a7424634f29d3b4:controllers/gorch/tls.go:generic-api-key:13
